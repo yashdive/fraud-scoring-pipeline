@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific ---
+# macOS
+.DS_Store
+
+# Data and models are local only (keep the folders)
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+
+# MLflow and Prefect local state
+mlruns/
+mlartifacts/
+.prefect/
+
+# Secrets
+kaggle.json
