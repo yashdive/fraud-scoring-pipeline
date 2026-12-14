@@ -9,7 +9,7 @@ Data: IEEE-CIS Fraud Detection (Kaggle). Accept the competition rules on Kaggle 
 ## Tickets
 
 ### 1. Project setup and data download
-Status: In review
+Status: Done
 
 Make a fresh clone runnable in one command each for setup, data and tests.
 
