@@ -15,9 +15,7 @@ def test_default_config_lists_competition_and_files(required_files: list[str]) -
     assert config["data"]["required_files"] == required_files
 
 
-def test_env_var_points_to_another_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_env_var_points_to_another_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     other = tmp_path / "other.yaml"
     other.write_text("data:\n  raw_dir: somewhere/else\n")
     monkeypatch.setenv("FRAUD_CONFIG", str(other))
