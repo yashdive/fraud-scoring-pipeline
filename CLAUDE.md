@@ -43,7 +43,7 @@
 
 ## Code style
 
-- Python 3.11, type hints everywhere, docstrings on public functions.
+- Python 3.12, type hints everywhere, docstrings on public functions.
 - `ruff` for lint and format, `pytest` for tests.
 - Paths, thresholds and settings live in config or environment variables, never hardcoded.
 - No notebooks in `src/`. Notebooks go in `notebooks/` and are for exploration only.

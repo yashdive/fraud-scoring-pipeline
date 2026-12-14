@@ -1,0 +1,12 @@
+# Project settings. Relative paths are resolved from the repo root.
+# Point FRAUD_CONFIG at another file to override this one.
+
+data:
+  competition: ieee-fraud-detection
+  raw_dir: data/raw
+  required_files:
+    - train_transaction.csv
+    - train_identity.csv
+    - test_transaction.csv
+    - test_identity.csv
+    - sample_submission.csv

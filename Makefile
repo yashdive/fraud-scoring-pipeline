@@ -1,19 +1,23 @@
 .PHONY: setup test lint format data run
 
+# Run every tool through the active interpreter, so a stray pip or pytest
+# earlier on PATH (for example a system Python) is never picked up.
+PYTHON ?= python
+
 setup:
-	pip install -e ".[dev]"
+	$(PYTHON) -m pip install -e ".[dev]"
 
 test:
-	pytest -q
+	$(PYTHON) -m pytest -q
 
 lint:
-	ruff check . && ruff format --check .
+	$(PYTHON) -m ruff check . && $(PYTHON) -m ruff format --check .
 
 format:
-	ruff check --fix . && ruff format .
+	$(PYTHON) -m ruff check --fix . && $(PYTHON) -m ruff format .
 
 data:
-	@echo "Fill in: command that downloads raw data into data/raw"
+	$(PYTHON) -m fraud.download
 
 run:
 	@echo "Fill in: command that runs the system"
