@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "pyyaml>=6.0",
+    "kaggle>=2.2",  # 2.x reads ~/.kaggle/access_token
+    "six",  # kaggle 2.2 imports six but does not declare it
 ]
 
 [project.optional-dependencies]
