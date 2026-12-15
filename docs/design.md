@@ -56,7 +56,30 @@ addresses) are what an order-level provider sees.
   hour on average; at about 5 minutes each, **one reviewer on duty at all times** (about 4–5
   full-time people) covers it. Exact band size comes from Metrics.
 
-*Data freshness (open). Out of scope (open).*
+*Data freshness (open).*
+
+**Scope (decided).** Filter: does it show MLOps, system design, production monitoring or
+robustness? If not, simulate or leave out.
+
+| Piece | Status | How |
+|---|---|---|
+| Order intake | Build (simulated source) | Replay labelled IEEE-CIS rows in time order, in 15-minute slices, as if merchants sent them. Kaggle's test set has no labels, so live orders come from the later months of the training file. Synthetic or deliberately broken data only for robustness tests. |
+| Decision delivery | Build (simulated target) | Write release / review / cancel decisions to a table or file standing in for the merchant callback. |
+| Reviewer tool | Queue built, UI out | The review queue is data. Reviewer decisions are simulated: the "reviewer" sees the true label and is right with a configurable accuracy (for example 95%). |
+| Label feedback | Build (simulated timeline) | Fraud labels arrive after a random delay (for example 5–60 days); legitimate labels become final at day 120 (Vesta's rule). **Cancelled orders never get a label** (censored), though the simulation keeps the answer key to measure the effect. Delay distribution is an assumption, kept in config. |
+| Retraining and promotion | Build | Train on orders with matured labels only; compare challenger with champion on matured labels; promote through the MLflow model registry. |
+| Monitoring | Build | Input drift and score distribution right away; real performance once labels mature; pipeline health. Exercised by replaying months of orders plus injected faults. |
+| Rules engine | Build (design open) | Hand-written rules before the model. Design to be researched later. |
+| Explanations for reviewers | Build | Per-order feature contributions from the model (SHAP). An LLM may turn them into a readable sentence but never invents the reasons. |
+| Deployment | Build, local | Docker, plus Kubernetes running locally (`kind` or `minikube`): pipeline as a scheduled job, MLflow as a service. Must show handling of production failures (restarts, retries). Real cloud out of scope for this version. Kubernetes is for demonstrating the skill, not needed at 135 orders an hour. |
+| Money side (billing, guarantee payouts, disputes) | Out | Not ML-related. |
+| Real-time scoring | Out | Decided in section 1. |
+
+*Open for the Data section: 182 days of data versus a 120-day label window leaves little room for
+train, replay and label maturity; simulated time will likely need compressing.*
+
+*Open for planning: nearly everything is Build. Build in phases (core loop first, then Kubernetes,
+then explanations) when turning this into tickets.*
 
 *Out of scope (open).*
 
