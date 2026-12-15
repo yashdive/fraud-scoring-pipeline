@@ -38,12 +38,25 @@ addresses) are what an order-level provider sees.
   possible, longer loses customers. Physical goods get a longer SLA (*value open*).
 - Which `ProductCD` values count as instant delivery is an **assumption kept in config**: the
   data has no delivery-type column and Vesta never defined `ProductCD`.
-- **Outside review hours**, held orders wait for the next review shift (like a bank's cutoff
-  time). If still undecided at that shift's deadline: **cancel (fail-closed)**. Default chosen
-  because delivered digital goods can't be recovered; to be checked against real costs in Metrics.
+- **Reviewers work around the clock**, so the SLA holds at any hour. (Considered: review shifts
+  with orders waiting overnight; rejected because it breaks the 4-hour SLA.)
+- **Timeout:** an order still unreviewed when its SLA runs out (for example during a backlog) is
+  **cancelled (fail-closed)**. Default chosen because delivered digital goods can't be recovered;
+  to be checked against real costs in Metrics.
 
-*Non-functional (open): how often the pipeline runs, orders per run, reviewer capacity per shift,
-how fresh the data must be.*
+**Non-functional (decided):**
+- **Volume:** about 590,000 orders over about 182 days, so about 3,250 a day or **135 an hour on
+  average**. Peak hours are higher; size from the hour-of-day pattern in `TransactionDT` (*to
+  measure*).
+- **Run frequency: every 15 minutes** (96 runs a day, about 34 orders per run on average).
+  Worst-case time left for review under the 4-hour SLA: 4 h − 15 min wait − runtime ≈ **3 h 40 min**.
+  Trade-off: more review time versus more runs to operate. Hourly leaves about 2 h 55 min;
+  every 5 minutes gains only 10 more minutes for 3× the runs (288 a day).
+- **Review load:** only the middle band is reviewed. At about 4% of orders that is about 5–6 an
+  hour on average; at about 5 minutes each, **one reviewer on duty at all times** (about 4–5
+  full-time people) covers it. Exact band size comes from Metrics.
+
+*Data freshness (open). Out of scope (open).*
 
 *Out of scope (open).*
 
