@@ -137,6 +137,11 @@ Key ideas:
 - How train, validation and test are split, and why.
 - Leakage risks: what could let the model see the future or the answer.
 
+**Label maturity (decided):** an order counts as labelled for training once enough time has
+passed for most of its chargebacks to have arrived. The cutoff is a config value set from the
+chargeback delay distribution (*value open*). Trade-off: a later cutoff gives more complete
+labels but staler training data; rules and score monitoring cover new fraud patterns in the gap.
+
 ## 6. Features
 
 - Main feature groups and where each comes from.
