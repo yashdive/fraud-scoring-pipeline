@@ -27,6 +27,23 @@ under the guarantee every fraud we approve is our own loss.
 each transaction as an order a merchant sends us before fulfillment. The columns (device, email,
 addresses) are what an order-level provider sees.
 
+**Business goal:** keep the fraud we approve, and pay for, as low as possible while cancelling no
+more than a set share of good orders. Releasing fraud is the costlier mistake for us; the limit
+stops us from cancelling our way to zero fraud. The review band catches fraud in uncertain cases
+without cancelling good orders, up to what reviewers can handle.
+
+**ML goal:** binary classification, predicting for each order the probability that it is fraud.
+A model is better when it puts more fraud (weighted by order amount) above the cancel and review
+cut-offs while good-order cancellations stay under the limit. The limit's value and the exact
+metric are set in Metrics (section 4).
+
+**Why ML, not only rules:** fraud shows up in combinations of hundreds of order signals that
+nobody would write as rules, and patterns change over time, so a rule set keeps growing and gets
+hard to maintain. A model learns the combinations from labelled orders, is retrained as patterns
+change, and gives a score that can be cut into three tiers and tuned to the cancellation limit.
+Its weakness is lag: it learns only from matured labels, weeks after the fraud, so rules and
+score monitoring cover new attacks in the meantime.
+
 ## 2. Constraints
 
 **Functional (decided):**
