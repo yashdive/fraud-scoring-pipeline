@@ -17,15 +17,17 @@ the default.
 
 | Phase | Adds or replaces | MLOps concept | Done when |
 |---|---|---|---|
-| 1. Core loop | Order replay (one slice) → validation → a few features → baseline model saved as a file → decider with fixed thresholds → decisions file | Pipeline structure, data validation, same features in training and scoring | One command turns a slice of orders into decisions |
+| 1. Core loop | Order replay (one slice) → validation → a few features → baseline model saved as a file → decider with fixed thresholds → decisions file. Data read and written through a small interface (load orders, save decisions) so phase 3 can swap files for Postgres | Pipeline structure, data validation, same features in training and scoring | One command turns a slice of orders into decisions |
 | 2. Real model | Time-based split, LightGBM, MLflow tracking, registry with `champion` replacing the model file | Experiment tracking, model versioning | Scoring uses whatever model is `champion` |
-| 3. Running on its own | Orchestrator every 15 min, review queue, simulated reviewers, label simulator, retraining on matured labels | Orchestration, feedback loops, retraining | Replaying a month needs no manual steps |
-| 4. Watching it | Monitoring (drift, scores, health), break-it tests | Monitoring, failure handling | An injected fault is noticed and handled |
-| 5. Deployment | Docker Compose, then local Kubernetes, restarts and retries | Containers, infrastructure | Phase 3 result running on Kubernetes |
-| 6. Extras | Rules engine, SHAP explanations, LLM summaries | Optional depth | Chosen by interest |
+| 3. Backend | Intake API (FastAPI), Postgres for orders and decisions, webhook to a fake merchant with retries, Docker Compose to run them together (decision 001) | APIs, storage, order states, idempotency, retries | A fake merchant sends orders through the API and gets each decision exactly once, even with injected duplicates and failures |
+| 4. Running on its own | Orchestrator every 15 min, review queue, simulated reviewers, label simulator, retraining on matured labels, all on Postgres | Orchestration, feedback loops, retraining | Replaying a month needs no manual steps |
+| 5. Watching it | Monitoring (drift, scores, health), break-it tests | Monitoring, failure handling | An injected fault is noticed and handled |
+| 6. Deployment | Local Kubernetes, restarts and retries (Docker Compose arrives in phase 3) | Containers, infrastructure | Phase 4 result running on Kubernetes |
+| 7. Extras | Rules engine, SHAP explanations | Optional depth | Chosen by interest |
 
-Current phase: **1**. Next step: shallow design pass on sections 4–8 (metrics, data, features,
-model, serving), then Phase 1 tickets.
+Current phase: **1**. Next step: redo sections 1–2 with the ML engineer, MLOps and backend role
+focus, then a shallow design pass on sections 4–8 (metrics, data and labels, features, model,
+deployment), then Phase 1 tickets.
 
 ## Done
 
