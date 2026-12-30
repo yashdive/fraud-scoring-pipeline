@@ -3,7 +3,7 @@
 Living document, revised in several passes. Each section records decisions made so far; prompts
 in *italics* are still open. Pass 1 in progress.
 
-## 1. Problem
+## 1. Problem and framing
 
 **Who we are:** an order-level fraud-guarantee provider for online merchants (like Signifyd or
 Riskified). Merchants send us each order after the payment is approved and **do not fulfill it
@@ -27,7 +27,7 @@ under the guarantee every fraud we approve is our own loss.
 each transaction as an order a merchant sends us before fulfillment. The columns (device, email,
 addresses) are what an order-level provider sees.
 
-## 2. Requirements
+## 2. Constraints
 
 **Functional (decided):**
 - A **batch** pipeline, run on a schedule, decides on orders **before fulfillment**.
@@ -63,23 +63,23 @@ robustness? If not, simulate or leave out.
 
 | Piece | Status | How |
 |---|---|---|
-| Order intake | Build (simulated source) | Replay labelled IEEE-CIS rows in time order, in 15-minute slices, as if merchants sent them. Kaggle's test set has no labels, so live orders come from the later months of the training file. Synthetic or deliberately broken data only for robustness tests. |
-| Decision delivery | Build (simulated target) | Write release / review / cancel decisions to a table or file standing in for the merchant callback. |
-| Reviewer tool | Queue built, UI out | The review queue is data. Reviewer decisions are simulated: the "reviewer" sees the true label and is right with a configurable accuracy (for example 95%). |
+| Order intake | Build (simulated merchant) | A fake merchant replays labelled IEEE-CIS rows in time order and sends them to our intake API, which stores them in Postgres (decision 001). Phases 1–2 read 15-minute CSV slices directly. Kaggle's test set has no labels, so live orders come from the later months of the training file. Synthetic or deliberately broken data only for robustness tests. |
+| Decision delivery | Build (simulated merchant) | Decisions are stored in Postgres and sent to the fake merchant by webhook, with retries, each decision delivered once (decision 001). Phases 1–2 write a file. |
+| Reviewer tool | Queue built, UI out | The review queue lives in Postgres. Reviewer decisions are simulated: the "reviewer" sees the true label and is right with a configurable accuracy (for example 95%). |
 | Label feedback | Build (simulated timeline) | Fraud labels arrive after a random delay (for example 5–60 days); legitimate labels become final at day 120 (Vesta's rule). **Cancelled orders never get a label** (censored), though the simulation keeps the answer key to measure the effect. Delay distribution is an assumption, kept in config. |
 | Retraining and promotion | Build | Train on orders with matured labels only; compare challenger with champion on matured labels; promote through the MLflow model registry. |
 | Monitoring | Build | Input drift and score distribution right away; real performance once labels mature; pipeline health. Exercised by replaying months of orders plus injected faults. |
-| Rules engine | Build (design open) | Hand-written rules before the model. Design to be researched later. |
-| Explanations for reviewers | Build | Per-order feature contributions from the model (SHAP). An LLM may turn them into a readable sentence but never invents the reasons. |
-| Deployment | Build, local | Docker, plus Kubernetes running locally (`kind` or `minikube`): pipeline as a scheduled job, MLflow as a service. Must show handling of production failures (restarts, retries). Real cloud out of scope for this version. Kubernetes is for demonstrating the skill, not needed at 135 orders an hour. |
+| Rules engine | Engine built, rules not designed | The engine is backend work: rules kept in config, evaluated in order, versioned, able to decide an order early. The rules themselves are analyst work: a few researched defaults (blocklists, velocity, amount limits), not designed further. |
+| Explanations | Build (optional extra) | Per-order feature contributions from the model (SHAP), to understand the model. |
+| LLM summaries for reviewers | Out | Product feature, outside this project's roles. |
+| Deployment | Build, local | Docker Compose from the backend phase (API, Postgres, MLflow), then Kubernetes running locally (`kind` or `minikube`): pipeline as a scheduled job, MLflow as a service. Must show handling of production failures (restarts, retries). Real cloud out of scope for this version. Kubernetes is for demonstrating the skill, not needed at 135 orders an hour. |
 | Money side (billing, guarantee payouts, disputes) | Out | Not ML-related. |
 | Real-time scoring | Out | Decided in section 1. |
 
 *Open for the Data section: 182 days of data versus a 120-day label window leaves little room for
 train, replay and label maturity; simulated time will likely need compressing.*
 
-*Open for planning: nearly everything is Build. Build in phases (core loop first, then Kubernetes,
-then explanations) when turning this into tickets.*
+Build order: see Phases in `docs/plan.md`.
 
 *Out of scope (open).*
 
@@ -91,31 +91,36 @@ section only says what the parts are and how they connect.
 ```
 SCORING LOOP: every 15 minutes, run by the orchestrator
 
-  Order  ─► Validation ─► Rules  ─► Features ─► Scorer ─► Decider ─► Decisions
-  replay    (bad data     engine    (shared       ▲      (3 tiers)    store
-            stops run)              code)         │          │          ▲  │
-                                                  │          ▼ review   │  │
-                                                  │     Review queue ───┘  │
-                                                  │     + explanations     │
-                                                  │     (simulated         │
-                                                  │      reviewers)        │
-                                                  │                        │
-                                           Model registry                  │
-                                            ("champion")                   │
-                                                  ▲                        │
-TRAINING LOOP: on demand, later scheduled         │                        ▼
-                                                  │                 released orders
-  Matured ◄── Label simulator ◄───────────────────┼────────────────────────┘
-  labels      (chargebacks arrive late;           │
-     │         cancelled orders get no label)     │
-     ▼                                            │
-  Time-based ─► Features ─► Train + ─► Register challenger,
-  split         (shared     evaluate   promote to champion if better
-                code)
+  Fake merchant ──POST /orders──► Intake API ──► Orders (Postgres)
+  (replays CSV rows)                                    │ new orders
+        ▲                                               ▼
+        │      Validation ─► Rules  ─► Features ─► Scorer ─► Decider (3 tiers)
+        │      (bad data     engine    (shared       ▲           │
+        │       stops run)             code)         │           ▼
+        │                                            │   Decisions + review queue (Postgres)
+        │                                            │      ▲ verdicts        │
+        │                                            │   Simulated reviewers  │
+        │                                            │                        │
+        └── Webhook sender ◄─── final decisions ─────┼────────────────────────┤
+            (retries; each decision sent once)       │                        │ released orders
+                                                     │                        ▼
+                                              Model registry           Label simulator
+                                               ("champion")            (chargebacks arrive late;
+                                                     ▲                  cancelled orders get no label)
+                                                     │ register challenger;   │
+                                                     │ promote if better      │ matured labels
+TRAINING LOOP: on demand, later scheduled            │                        │
+                                                     │                        │
+  Historical labelled data ─► Time-based ─► Features ─► Train + evaluate      │
+  + matured labels ▲          split         (shared                           │
+                   │                         code)                            │
+                   └──────────────────────────────────────────────────────────┘
 
 MONITORING: reads inputs, scores, decisions, labels and run logs.
 Watches input drift, score shifts, real performance once labels mature, pipeline health.
 ```
+
+Phases 1–2 use files in place of the intake API, Postgres and webhook (decision 001).
 
 Key ideas:
 - **Features are one piece of code used by both loops.** Computing them differently in training
@@ -124,6 +129,8 @@ Key ideas:
   never a file path, so retraining and scoring change independently.
 - **Labels come back late and only for released orders.** That delay and gap are what the
   feedback loop, retraining and monitoring are built around.
+- **Orders and decisions are state in a database, not files** (from the backend phase). Each
+  order has a status, so duplicates, crashes and failed deliveries can be handled safely.
 
 ## 4. Metrics
 
@@ -131,7 +138,7 @@ Key ideas:
 - **Model metric (offline):** what you optimize and why it matches the business metric.
 - **Guardrail metrics:** what must not get worse (latency, cost, false positives).
 
-## 5. Data
+## 5. Data and labels
 
 - Sources, size, and how labels are obtained.
 - How train, validation and test are split, and why.
@@ -147,28 +154,38 @@ labels but staler training data; rules and score monitoring cover new fraud patt
 - Main feature groups and where each comes from.
 - What must be computed the same way in training and serving.
 
-## 7. Model
+## 7. Model and offline evaluation
 
 - Baseline (the simplest thing that could work).
 - Main model and why.
 
-## 8. Serving
+## 8. Deployment
 
 - Batch or real-time, and why.
 - How the model gets from training to serving.
 
-## 9. Monitoring
+## 9. APIs and storage
+
+*Placeholder; designed in the backend phase (decision 001).* Endpoints, schemas, order and
+decision states, idempotency, webhook retries.
+
+## 10. Monitoring and distribution shift
 
 - What you watch (inputs, predictions, latency, errors).
 - What triggers an alert or retraining.
 
-## 10. Failure modes
+## 11. Continual learning
+
+- How often to retrain, and what triggers it.
+- How a challenger is compared with the champion (offline, shadow scoring) before promotion.
+
+## 12. Failure modes
 
 - What breaks, how you notice, what the system does when it happens.
 
-## 11. At 100x scale
+## 13. At scale
 
-- What would break first, and what you would change.
+- What would break first at 100x, and what you would change.
 
 ## Open questions
 
