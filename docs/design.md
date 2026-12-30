@@ -32,7 +32,7 @@ addresses) are what an order-level provider sees.
 **Functional (decided):**
 - A **batch** pipeline, run on a schedule, decides on orders **before fulfillment**.
 - **Three tiers** from one model score: **cancel** (high), **review** (middle), **release** (low).
-  Thresholds are set in Metrics (section 3).
+  Thresholds are set in Metrics (section 4).
 - **Response-time promise (SLA) to merchants:** 4 hours for instant-delivery products. Gift cards
   and similar are bought for near-term use (a flight, a sale ending soon); 4 hours keeps that
   possible, longer loses customers. Physical goods get a longer SLA (*value open*).
@@ -83,43 +83,85 @@ then explanations) when turning this into tickets.*
 
 *Out of scope (open).*
 
-## 3. Metrics
+## 3. Architecture
+
+Two loops joined by a model registry. The build order lives in `docs/plan.md` (Phases); this
+section only says what the parts are and how they connect.
+
+```
+SCORING LOOP: every 15 minutes, run by the orchestrator
+
+  Order  ─► Validation ─► Rules  ─► Features ─► Scorer ─► Decider ─► Decisions
+  replay    (bad data     engine    (shared       ▲      (3 tiers)    store
+            stops run)              code)         │          │          ▲  │
+                                                  │          ▼ review   │  │
+                                                  │     Review queue ───┘  │
+                                                  │     + explanations     │
+                                                  │     (simulated         │
+                                                  │      reviewers)        │
+                                                  │                        │
+                                           Model registry                  │
+                                            ("champion")                   │
+                                                  ▲                        │
+TRAINING LOOP: on demand, later scheduled         │                        ▼
+                                                  │                 released orders
+  Matured ◄── Label simulator ◄───────────────────┼────────────────────────┘
+  labels      (chargebacks arrive late;           │
+     │         cancelled orders get no label)     │
+     ▼                                            │
+  Time-based ─► Features ─► Train + ─► Register challenger,
+  split         (shared     evaluate   promote to champion if better
+                code)
+
+MONITORING: reads inputs, scores, decisions, labels and run logs.
+Watches input drift, score shifts, real performance once labels mature, pipeline health.
+```
+
+Key ideas:
+- **Features are one piece of code used by both loops.** Computing them differently in training
+  and scoring (training/serving skew) breaks the model silently.
+- **The registry is the only link between the loops.** The scorer loads whatever is `champion`,
+  never a file path, so retraining and scoring change independently.
+- **Labels come back late and only for released orders.** That delay and gap are what the
+  feedback loop, retraining and monitoring are built around.
+
+## 4. Metrics
 
 - **Business metric:** what the user actually cares about.
 - **Model metric (offline):** what you optimize and why it matches the business metric.
 - **Guardrail metrics:** what must not get worse (latency, cost, false positives).
 
-## 4. Data
+## 5. Data
 
 - Sources, size, and how labels are obtained.
 - How train, validation and test are split, and why.
 - Leakage risks: what could let the model see the future or the answer.
 
-## 5. Features
+## 6. Features
 
 - Main feature groups and where each comes from.
 - What must be computed the same way in training and serving.
 
-## 6. Model
+## 7. Model
 
 - Baseline (the simplest thing that could work).
 - Main model and why.
 
-## 7. Serving
+## 8. Serving
 
 - Batch or real-time, and why.
 - How the model gets from training to serving.
 
-## 8. Monitoring
+## 9. Monitoring
 
 - What you watch (inputs, predictions, latency, errors).
 - What triggers an alert or retraining.
 
-## 9. Failure modes
+## 10. Failure modes
 
 - What breaks, how you notice, what the system does when it happens.
 
-## 10. At 100x scale
+## 11. At 100x scale
 
 - What would break first, and what you would change.
 
